@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>麻雀成績管理ツール</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #34495e;
+            --bg-color: #f5f6fa;
+            --text-color: #2c3e50;
+            --border-color: #dcdde1;
+            --danger-color: #e74c3c;
+            --success-color: #2ecc71;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #fff;
+            min-height: 100vh;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        .tabs {
+            display: flex;
+            background-color: var(--primary-color);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 15px;
+            background: none;
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        }
+
+        .tab-btn:hover, .tab-btn.active {
+            background-color: var(--secondary-color);
+            font-weight: bold;
+        }
+
+        .content {
+            padding: 20px;
+            display: none;
+        }
+
+        .content.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .form-group label {
+            width: 100px;
+            font-weight: bold;
+        }
+
+        .form-group input {
+            padding: 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            margin-right: 10px;
+            flex: 1;
+        }
+
+        .action-btn {
+            padding: 10px 20px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .action-btn.danger {
+            background-color: var(--danger-color);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f1f2f6;
+        }
+
+        .record-item {
+            border: 1px solid var(--border-color);
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            position: relative;
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background-color: var(--danger-color);
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active { display: flex; }
+
+        .modal-content {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            width: 300px;
+            text-align: center;
+        }
+
+        .numpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .numpad button {
+            padding: 15px;
+            font-size: 20px;
+            border: 1px solid var(--border-color);
+            background-color: #f1f2f6;
+            cursor: pointer;
+        }
+
+        .settings-section {
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 20px;
+            margin-bottom: 20px;
+        }
+
+        .daily-input-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .daily-input-row input {
+            padding: 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            flex: 1;
+        }
+
+        .daily-name-label {
+            flex: 1.5;
+            align-self: center;
+            font-weight: bold;
+        }
+
+        /* サブタブ用スタイル */
+        .sub-tabs {
+            display: flex;
+            margin-bottom: 20px;
+            border-bottom: 2px solid var(--primary-color);
+        }
+
+        .sub-tab-btn {
+            padding: 10px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--secondary-color);
+        }
+
+        .sub-tab-btn.active {
+            background-color: var(--primary-color);
+            color: #fff;
+            border-radius: 4px 4px 0 0;
+        }
+
+        .sub-content {
+            display: none;
+        }
+
+        .sub-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('input')">点数入力</button>
+        <button class="tab-btn" onclick="switchTab('history')">対局履歴</button>
+        <button class="tab-btn" onclick="switchTab('stats')">累計</button>
+        <button class="tab-btn" onclick="switchTab('settings')">設定</button>
+    </div>
+
+    <div id="input-tab" class="content active">
+        <h2>対局結果入力 (半荘)</h2>
+        <div id="player-inputs"></div>
+        <div id="preview-area" style="margin-top: 20px;"></div>
+        <button class="action-btn" style="width: 100%; margin-top: 20px;" onclick="saveRecord()">対局結果を保存</button>
+    </div>
+
+    <div id="history-tab" class="content">
+        <h2>対局履歴 (半荘)</h2>
+        <div id="history-list"></div>
+    </div>
+
+    <div id="stats-tab" class="content">
+        
+        <div class="sub-tabs">
+            <button class="sub-tab-btn active" onclick="switchSubTab('daily-stats')">日次記録</button>
+            <button class="sub-tab-btn" onclick="switchSubTab('overall-stats')">総合累計・分析</button>
+        </div>
+
+        <div id="daily-stats" class="sub-content active">
+            <div class="record-item" style="background-color: #fafafa;">
+                <h3>日次成績の追加 (チップ等)</h3>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                    <input type="date" id="daily-date" style="padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                    <button class="action-btn" onclick="loadTodayPoints()">本日の半荘からPtを引用</button>
+                </div>
+                
+                <div style="display: flex; gap: 10px; margin-bottom: 5px; font-size: 12px; font-weight: bold;">
+                    <div style="flex: 1.5;">名前</div>
+                    <div style="flex: 1;">ポイント</div>
+                    <div style="flex: 1;">チップ枚数</div>
+                </div>
+                <div id="daily-inputs-container">
+                    </div>
+                <button class="action-btn" style="width: 100%; margin-top: 15px;" onclick="saveDailyRecord()">日次成績を保存 (累計へ反映)</button>
+            </div>
+
+            <h3 style="margin-top: 30px;">日時毎の履歴</h3>
+            <div id="daily-history-list"></div>
+        </div>
+
+        <div id="overall-stats" class="sub-content">
+            <h3>総合累計成績</h3>
+            <div id="cumulative-stats"></div>
+            
+            <h3 style="margin-top: 30px;">順位分布 (半荘記録より)</h3>
+            <canvas id="rankDistributionChart"></canvas>
+        </div>
+
+    </div>
+
+    <div id="settings-tab" class="content">
+        <h2>設定</h2>
+        
+        <div class="settings-section">
+            <h3>ルール設定</h3>
+            <div class="form-group"><label>持ち点</label><input type="number" id="set-start-score" step="100"></div>
+            <div class="form-group"><label>返し点</label><input type="number" id="set-return-score" step="100"></div>
+            <div class="form-group"><label>ウマ(1位)</label><input type="number" id="set-uma-1"></div>
+            <div class="form-group"><label>ウマ(2位)</label><input type="number" id="set-uma-2"></div>
+            <div class="form-group"><label>ウマ(3位)</label><input type="number" id="set-uma-3"></div>
+            <div class="form-group"><label>ウマ(4位)</label><input type="number" id="set-uma-4"></div>
+            <button class="action-btn" onclick="saveSettings()">設定を保存</button>
+        </div>
+
+        <div class="settings-section">
+            <h3>PINロック設定</h3>
+            <p id="pin-status-msg" style="font-size: 14px; font-weight: bold; margin-bottom: 10px;"></p>
+            <div class="form-group">
+                <label>PIN(4桁)</label>
+                <input type="password" id="set-pin" maxlength="4" pattern="\d*" placeholder="数字4桁を入力">
+            </div>
+            <button class="action-btn" onclick="updatePin()">PINを更新</button>
+            <button class="action-btn danger" onclick="clearPin()">解除</button>
+        </div>
+
+        <div class="settings-section">
+            <h3>データ管理</h3>
+            <button class="action-btn" style="margin-bottom: 10px;" onclick="exportData()">JSON一括出力</button>
+            <br>
+            <input type="file" id="import-file" accept=".json" style="margin-bottom: 10px;">
+            <br>
+            <button class="action-btn" onclick="importData()">インポート実行</button>
+            <div style="margin-top: 20px;">
+                <button class="action-btn danger" onclick="resetAllData()">全データ初期化</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="pin-modal" class="modal">
+    <div class="modal-content">
+        <h3>PINを入力</h3>
+        <div id="modal-pin-display" style="font-size: 24px; letter-spacing: 5px; margin: 10px 0;"></div>
+        <div class="numpad">
+            <button onclick="pressPin('1')">1</button>
+            <button onclick="pressPin('2')">2</button>
+            <button onclick="pressPin('3')">3</button>
+            <button onclick="pressPin('4')">4</button>
+            <button onclick="pressPin('5')">5</button>
+            <button onclick="pressPin('6')">6</button>
+            <button onclick="pressPin('7')">7</button>
+            <button onclick="pressPin('8')">8</button>
+            <button onclick="pressPin('9')">9</button>
+            <button onclick="clearModalPin()">C</button>
+            <button onclick="pressPin('0')">0</button>
+            <button onclick="submitPin()">OK</button>
+        </div>
+        <button class="action-btn" style="margin-top: 15px; width: 100%;" onclick="closePinModal()">キャンセル</button>
+    </div>
+</div>
+
+<script>
+    const PLAYERS = ['金子', '後藤', '大田', '平野'];
+
+    const DEFAULT_SETTINGS = {
+        startScore: 25000,
+        returnScore: 30000,
+        uma: [20, 10, -10, -20]
+    };
+
+    let records = JSON.parse(localStorage.getItem('mahjong_records')) || [];
+    let daily_records = JSON.parse(localStorage.getItem('mahjong_daily_records')) || [];
+    let settings = JSON.parse(localStorage.getItem('mahjong_settings')) || DEFAULT_SETTINGS;
+    let pinCode = localStorage.getItem('mahjong_pin') || null;
+
+    let currentPinInput = "";
+    let pendingAction = null;
+    let rankChart = null;
+
+    function init() {
+        renderInputForms();
+        renderDailyInputForms();
+        loadSettingsToUI();
+        document.getElementById('daily-date').valueAsDate = new Date();
+        checkPinStatus(); // 起動時にPINステータスを確認
+    }
+
+    // タブ切り替え
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById(`${tabId}-tab`).classList.add('active');
+
+        if (tabId === 'history') renderHistory();
+        if (tabId === 'stats') {
+            renderDailyHistory();
+            renderCumulativeStats();
+        }
+    }
+
+    // サブタブ切り替え
+    function switchSubTab(subTabId) {
+        document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.sub-content').forEach(c => c.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById(subTabId).classList.add('active');
+    }
+
+    // --- 半荘入力関連 ---
+    function renderInputForms() {
+        const div = document.getElementById('player-inputs');
+        div.innerHTML = '';
+        for (let i = 0; i < PLAYERS.length; i++) {
+            div.innerHTML += `
+                <div class="form-group">
+                    <label>${PLAYERS[i]}</label>
+                    <input type="number" id="p-score-${i}" placeholder="点数" step="100" oninput="updatePreview()">
+                </div>`;
+        }
+    }
+
+    function updatePreview() {
+        const players = [];
+        let total = 0;
+        let complete = true;
+
+        for (let i = 0; i < PLAYERS.length; i++) {
+            const name = PLAYERS[i];
+            const score = document.getElementById(`p-score-${i}`).value;
+            if (score === "") complete = false;
+            players.push({ name, score: parseInt(score) });
+            total += parseInt(score || 0);
+        }
+
+        const area = document.getElementById('preview-area');
+        if (!complete) {
+            area.innerHTML = '<p style="color:gray;">全員分の点数を入力するとプレビューが表示されます</p>';
+            return;
+        }
+
+        const sorted = [...players].sort((a, b) => b.score - a.score);
+        const oka = (settings.returnScore - settings.startScore) * 4;
+        
+        let html = `<div>合計点: ${total.toLocaleString()} / 期待値: ${(settings.startScore * 4).toLocaleString()}</div>`;
+        if (total !== settings.startScore * 4) {
+            html += `<div style="color:red; font-weight:bold;">点数合計が一致しません</div>`;
+        }
+
+        html += `<table><tr><th>順位</th><th>名前</th><th>点数</th><th>ポイント</th></tr>`;
+        sorted.forEach((p, i) => {
+            let pt = (p.score - settings.returnScore) / 1000 + settings.uma[i];
+            if (i === 0) pt += oka / 1000;
+            html += `<tr><td>${i+1}</td><td>${p.name}</td><td>${p.score.toLocaleString()}</td><td>${pt > 0 ? '+' : ''}${pt.toFixed(1)}</td></tr>`;
+        });
+        html += `</table>`;
+        area.innerHTML = html;
+    }
+
+    function saveRecord() {
+        const players = [];
+        for (let i = 0; i < PLAYERS.length; i++) {
+            const name = PLAYERS[i];
+            const score = parseInt(document.getElementById(`p-score-${i}`).value);
+            if (isNaN(score)) return alert('全員の点数を入力してください');
+            players.push({ name, score });
+        }
+
+        const sorted = [...players].sort((a, b) => b.score - a.score);
+        const oka = (settings.returnScore - settings.startScore) * 4;
+        
+        const finalPlayers = sorted.map((p, i) => {
+            let pt = (p.score - settings.returnScore) / 1000 + settings.uma[i];
+            if (i === 0) pt += oka / 1000;
+            return { ...p, rank: i + 1, point: pt };
+        });
+
+        records.push({ id: Date.now(), date: new Date().toLocaleString(), data: finalPlayers });
+        localStorage.setItem('mahjong_records', JSON.stringify(records));
+        alert('半荘記録を保存しました');
+        renderInputForms();
+        document.getElementById('preview-area').innerHTML = '';
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('history-list');
+        list.innerHTML = records.length ? '' : '半荘の履歴がありません';
+        [...records].reverse().forEach(r => {
+            const item = document.createElement('div');
+            item.className = 'record-item';
+            let table = `<table>`;
+            r.data.forEach(p => {
+                table += `<tr><td>${p.rank}位</td><td>${p.name}</td><td>${p.score.toLocaleString()}</td><td>${p.point > 0 ? '+' : ''}${p.point.toFixed(1)}</td></tr>`;
+            });
+            table += `</table>`;
+            item.innerHTML = `<div>${r.date}</div>${table}<button class="delete-btn" onclick="confirmAction(() => deleteRecord(${r.id}))">削除</button>`;
+            list.appendChild(item);
+        });
+    }
+
+    function deleteRecord(id) {
+        records = records.filter(r => r.id !== id);
+        localStorage.setItem('mahjong_records', JSON.stringify(records));
+        renderHistory();
+    }
+
+    // --- 日次成績入力関連 ---
+    function renderDailyInputForms() {
+        const container = document.getElementById('daily-inputs-container');
+        container.innerHTML = '';
+        for (let i = 0; i < PLAYERS.length; i++) {
+            container.innerHTML += `
+                <div class="daily-input-row">
+                    <div class="daily-name-label">${PLAYERS[i]}</div>
+                    <input type="number" id="d-point-${i}" placeholder="Pt" step="0.1">
+                    <input type="number" id="d-chip-${i}" placeholder="チップ" step="1">
+                </div>
+            `;
+        }
+    }
+
+    function loadTodayPoints() {
+        const targetDateObj = document.getElementById('daily-date').valueAsDate;
+        if (!targetDateObj) return alert('日付を選択してください');
+        
+        const targetDateStr = targetDateObj.toLocaleDateString();
+        const dailyPoints = {};
+
+        records.forEach(r => {
+            const rDate = new Date(r.date).toLocaleDateString();
+            if (rDate === targetDateStr) {
+                r.data.forEach(p => {
+                    if (!dailyPoints[p.name]) dailyPoints[p.name] = 0;
+                    dailyPoints[p.name] += p.point;
+                });
+            }
+        });
+
+        if (Object.keys(dailyPoints).length === 0) {
+            alert('指定された日付の半荘記録がありません');
+            return;
+        }
+
+        for (let i = 0; i < PLAYERS.length; i++) {
+            const pointInput = document.getElementById(`d-point-${i}`);
+            const pt = dailyPoints[PLAYERS[i]];
+            if (pt !== undefined) {
+                // 端数処理によるズレを丸める
+                pointInput.value = Math.round(pt * 10) / 10;
+            } else {
+                pointInput.value = "";
+            }
+        }
+    }
+
+    function saveDailyRecord() {
+        const dateStr = document.getElementById('daily-date').value;
+        if (!dateStr) return alert('日付を入力してください');
+
+        const players = [];
+        for (let i = 0; i < PLAYERS.length; i++) {
+            const pointStr = document.getElementById(`d-point-${i}`).value;
+            const chipStr = document.getElementById(`d-chip-${i}`).value;
+
+            if (pointStr !== "" || chipStr !== "") {
+                players.push({
+                    name: PLAYERS[i],
+                    point: pointStr !== "" ? parseFloat(pointStr) : 0,
+                    chip: chipStr !== "" ? parseInt(chipStr) : 0
+                });
+            }
+        }
+
+        if (players.length === 0) return alert('入力データがありません');
+
+        const newRecord = {
+            id: Date.now(),
+            date: dateStr,
+            players: players
+        };
+
+        daily_records.push(newRecord);
+        // 日付順にソートしておく
+        daily_records.sort((a, b) => new Date(a.date) - new Date(b.date));
+        
+        localStorage.setItem('mahjong_daily_records', JSON.stringify(daily_records));
+        alert('日次成績を保存しました');
+        
+        // フォームクリア
+        for(let i=0; i < PLAYERS.length; i++){
+            document.getElementById(`d-point-${i}`).value = '';
+            document.getElementById(`d-chip-${i}`).value = '';
+        }
+        
+        renderDailyHistory();
+        renderCumulativeStats();
+    }
+
+    function renderDailyHistory() {
+        const list = document.getElementById('daily-history-list');
+        list.innerHTML = daily_records.length ? '' : '日時毎の履歴がありません';
+        
+        [...daily_records].reverse().forEach(dr => {
+            const item = document.createElement('div');
+            item.className = 'record-item';
+            
+            let table = `<table><tr><th>名前</th><th>ポイント</th><th>チップ</th></tr>`;
+            dr.players.forEach(p => {
+                table += `<tr>
+                    <td>${p.name}</td>
+                    <td>${p.point > 0 ? '+' : ''}${p.point.toFixed(1)}</td>
+                    <td>${p.chip > 0 ? '+' : ''}${p.chip}</td>
+                </tr>`;
+            });
+            table += `</table>`;
+            
+            item.innerHTML = `
+                <div style="font-weight:bold; margin-bottom: 5px;">${dr.date}</div>
+                ${table}
+                <button class="delete-btn" onclick="confirmAction(() => deleteDailyRecord(${dr.id}))">削除</button>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    function deleteDailyRecord(id) {
+        daily_records = daily_records.filter(dr => dr.id !== id);
+        localStorage.setItem('mahjong_daily_records', JSON.stringify(daily_records));
+        renderDailyHistory();
+        renderCumulativeStats();
+    }
+
+    // --- 累計計算とグラフ描画 ---
+    function renderCumulativeStats() {
+        const stats = {};
+
+        // 固定プレイヤーの初期化
+        PLAYERS.forEach(name => {
+            stats[name] = { games: 0, points: 0, chips: 0, ranks: [0, 0, 0, 0] };
+        });
+
+        // 半荘記録から戦数と順位を集計
+        records.forEach(r => {
+            r.data.forEach(p => {
+                if(stats[p.name]) {
+                    stats[p.name].games++;
+                    stats[p.name].ranks[p.rank - 1]++;
+                }
+            });
+        });
+
+        // 日次記録からポイントとチップを集計
+        daily_records.forEach(dr => {
+            dr.players.forEach(p => {
+                if(stats[p.name]) {
+                    stats[p.name].points += p.point;
+                    stats[p.name].chips += p.chip;
+                }
+            });
+        });
+
+        // ポイント順にソート
+        const sortedNames = PLAYERS.slice().sort((a, b) => stats[b].points - stats[a].points);
+        let html = `<table><tr><th>名前</th><th>累計Pt</th><th>累計チップ</th><th>半荘数</th><th>平均順位</th></tr>`;
+        
+        sortedNames.forEach(n => {
+            const s = stats[n];
+            const avgRank = s.games > 0 ? (s.ranks.reduce((a, b, i) => a + b * (i + 1), 0) / s.games).toFixed(2) : '-';
+            html += `<tr>
+                <td>${n}</td>
+                <td style="font-weight:bold;">${s.points > 0 ? '+' : ''}${s.points.toFixed(1)}</td>
+                <td style="font-weight:bold;">${s.chips > 0 ? '+' : ''}${s.chips}</td>
+                <td>${s.games}</td>
+                <td>${avgRank}</td>
+            </tr>`;
+        });
+        html += `</table>`;
+        html += `<p style="font-size:12px; color:gray; margin-top:5px;">※累計Ptと累計チップは「日時毎の履歴」の合計値です。半荘数と平均順位は「対局履歴」から算出されます。</p>`;
+        
+        document.getElementById('cumulative-stats').innerHTML = html;
+
+        renderChart(stats);
+    }
+
+    function renderChart(stats) {
+        const ctx = document.getElementById('rankDistributionChart').getContext('2d');
+        if (rankChart) rankChart.destroy();
+        
+        // ゲームデータがあるプレイヤーのみを抽出
+        const activePlayers = PLAYERS.filter(n => stats[n].games > 0);
+        if (activePlayers.length === 0) return;
+
+        const datasets = activePlayers.map((n, i) => ({
+            label: n,
+            data: stats[n].ranks,
+            backgroundColor: `rgba(${50 + i*50}, ${100 + i*30}, ${150 + i*20}, 0.7)`
+        }));
+
+        rankChart = new Chart(ctx, {
+            type: 'bar',
+            data: { labels: ['1位', '2位', '3位', '4位'], datasets },
+            options: { scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        });
+    }
+
+    // --- 設定関連 ---
+    function loadSettingsToUI() {
+        document.getElementById('set-start-score').value = settings.startScore;
+        document.getElementById('set-return-score').value = settings.returnScore;
+        document.getElementById('set-uma-1').value = settings.uma[0];
+        document.getElementById('set-uma-2').value = settings.uma[1];
+        document.getElementById('set-uma-3').value = settings.uma[2];
+        document.getElementById('set-uma-4').value = settings.uma[3];
+    }
+
+    function saveSettings() {
+        settings = {
+            startScore: parseInt(document.getElementById('set-start-score').value),
+            returnScore: parseInt(document.getElementById('set-return-score').value),
+            uma: [
+                parseInt(document.getElementById('set-uma-1').value),
+                parseInt(document.getElementById('set-uma-2').value),
+                parseInt(document.getElementById('set-uma-3').value),
+                parseInt(document.getElementById('set-uma-4').value)
+            ]
+        };
+        localStorage.setItem('mahjong_settings', JSON.stringify(settings));
+        alert('設定を保存しました');
+    }
+
+    // PINステータス表示の更新
+    function checkPinStatus() {
+        const msg = document.getElementById('pin-status-msg');
+        if (pinCode) {
+            msg.textContent = '現在の状態：設定済み';
+            msg.style.color = 'var(--success-color)';
+        } else {
+            msg.textContent = '現在の状態：未設定';
+            msg.style.color = 'gray';
+        }
+    }
+
+    function updatePin() {
+        const val = document.getElementById('set-pin').value;
+        // 正規表現で「4桁の数字のみ」か厳密にチェック
+        if (/^\d{4}$/.test(val)) {
+            pinCode = val;
+            localStorage.setItem('mahjong_pin', val);
+            alert('PINを更新しました');
+            document.getElementById('set-pin').value = '';
+            checkPinStatus();
+        } else {
+            alert('4桁の「数字」を入力してください（アルファベット等は不可です）');
+        }
+    }
+
+    function clearPin() {
+        pinCode = null;
+        localStorage.removeItem('mahjong_pin');
+        alert('PINを解除しました');
+        checkPinStatus();
+    }
+
+    function confirmAction(callback) {
+        if (!pinCode) {
+            if (confirm('実行しますか？')) callback();
+        } else {
+            pendingAction = callback;
+            currentPinInput = "";
+            updateModalDisplay();
+            document.getElementById('pin-modal').classList.add('active');
+        }
+    }
+
+    function pressPin(n) {
+        if (currentPinInput.length < 4) {
+            currentPinInput += n;
+            updateModalDisplay();
+        }
+    }
+
+    function clearModalPin() {
+        currentPinInput = "";
+        updateModalDisplay();
+    }
+
+    function updateModalDisplay() {
+        document.getElementById('modal-pin-display').textContent = "*".repeat(currentPinInput.length);
+    }
+
+    // 削除実行とモーダル閉鎖のバグ修正
+    function submitPin() {
+        if (currentPinInput === pinCode) {
+            // 実行すべき命令を変数に退避させる
+            const actionToExecute = pendingAction;
+            // モーダルを閉じる（ここでpendingActionがnullにリセットされる）
+            closePinModal();
+            // 退避しておいた命令を実行する
+            if(actionToExecute) actionToExecute();
+        } else {
+            alert('PINが違います');
+            currentPinInput = "";
+            updateModalDisplay();
+        }
+    }
+
+    function closePinModal() {
+        document.getElementById('pin-modal').classList.remove('active');
+        pendingAction = null;
+    }
+
+    // --- データ入出力 ---
+    function exportData() {
+        const exportObj = {
+            records: records,
+            daily_records: daily_records
+        };
+        const blob = new Blob([JSON.stringify(exportObj)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'mahjong_data_all.json';
+        a.click();
+    }
+
+    function importData() {
+        const file = document.getElementById('import-file').files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (Array.isArray(data)) {
+                    records = data;
+                } else if (data.records !== undefined) {
+                    records = data.records;
+                    daily_records = data.daily_records || [];
+                }
+                
+                localStorage.setItem('mahjong_records', JSON.stringify(records));
+                localStorage.setItem('mahjong_daily_records', JSON.stringify(daily_records));
+                alert('インポート完了');
+                location.reload();
+            } catch (error) {
+                alert('ファイルの形式が正しくありません');
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    function resetAllData() {
+        confirmAction(() => {
+            records = [];
+            daily_records = [];
+            localStorage.removeItem('mahjong_records');
+            localStorage.removeItem('mahjong_daily_records');
+            alert('全データを削除しました');
+            location.reload();
+        });
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
